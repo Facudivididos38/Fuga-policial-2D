@@ -1,0 +1,2178 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Fuga Policial 2D — Caos Total & Rangos</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,600;0,700;1,700&family=Inter:wght@400;600;800&display=swap');
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            margin: 0;
+            padding: 0;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #0b0e14;
+            font-family: 'Inter', sans-serif;
+            color: #ffffff;
+        }
+
+        .font-racing {
+            font-family: 'Chakra Petch', sans-serif;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Animación de luces de sirena */
+        @keyframes sirenPulse {
+            0%, 100% { text-shadow: 0 0 18px rgba(239, 68, 68, 0.9), 0 0 36px rgba(239, 68, 68, 0.5); }
+            50% { text-shadow: 0 0 18px rgba(59, 130, 246, 0.9), 0 0 36px rgba(59, 130, 246, 0.5); }
+        }
+        .siren-title {
+            animation: sirenPulse 1.2s infinite ease-in-out;
+        }
+
+        /* Botones estilo arcade */
+        .arcade-btn {
+            transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
+        }
+        .arcade-btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+            filter: brightness(1.08);
+        }
+        .arcade-btn:active:not(:disabled) {
+            transform: translateY(1px) scale(0.98);
+        }
+
+        /* Controles táctiles */
+        .touch-pad {
+            background: rgba(15, 23, 42, 0.65);
+            border: 2px solid rgba(255, 255, 255, 0.25);
+            backdrop-filter: blur(6px);
+            touch-action: none;
+        }
+        .touch-pad:active {
+            background: rgba(59, 130, 246, 0.45);
+            border-color: #60a5fa;
+        }
+
+        /* Scrollbar del taller */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.5);
+            border-radius: 8px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.4);
+            border-radius: 8px;
+        }
+    </style>
+</head>
+<body class="relative">
+
+    <!-- Lienzo principal del juego -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- HUD SUPERIOR EN PARTIDA -->
+    <div id="hud" class="hidden fixed inset-x-0 top-0 p-3 sm:p-4 pointer-events-none z-10 flex flex-col gap-2">
+        <div class="flex flex-wrap justify-between items-start gap-2">
+            <!-- Izquierda: Dinero, Récord y Tiempo -->
+            <div class="flex flex-col gap-1.5">
+                <div class="bg-slate-900/85 border border-slate-700/80 backdrop-blur-md px-3.5 py-2 rounded-xl shadow-lg flex items-center gap-3">
+                    <div>
+                        <div class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Botín Fuga</div>
+                        <div id="runMoneyDisplay" class="font-racing text-xl sm:text-2xl font-bold text-emerald-400 leading-none">$0</div>
+                    </div>
+                    <div class="h-7 w-px bg-slate-700"></div>
+                    <div>
+                        <div class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Banco</div>
+                        <div id="moneyDisplay" class="font-racing text-base sm:text-lg font-bold text-amber-400 leading-none">$0</div>
+                    </div>
+                    <div class="h-7 w-px bg-slate-700 hidden sm:block"></div>
+                    <div class="hidden sm:block">
+                        <div class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Tiempo</div>
+                        <div id="timeDisplay" class="font-racing text-base font-bold text-sky-400 leading-none">00:00</div>
+                    </div>
+                </div>
+
+                <!-- Rango competitivo en vivo -->
+                <div class="bg-slate-900/85 border border-slate-700/80 backdrop-blur-md px-3 py-1.5 rounded-xl shadow-lg w-52 sm:w-60">
+                    <div class="flex justify-between items-center text-xs font-bold mb-1">
+                        <span id="hudRankName" class="text-amber-300 font-racing">🥉 Bronce I</span>
+                        <span id="hudRankNext" class="text-[10px] text-slate-400">Sig: 01:00</span>
+                    </div>
+                    <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                        <div id="hudRankBar" class="h-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-150" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <!-- Badges de estado (Pinchazo, Helicóptero, Escudo, Fantasma, x3) -->
+                <div id="statusBadges" class="flex flex-wrap gap-1.5"></div>
+            </div>
+
+            <!-- Centro: Nivel de búsqueda (Estrellas) + Misión rápida + Barra Jefe SWAT -->
+            <div class="flex flex-col items-center gap-1.5 mx-auto sm:mx-0">
+                <div class="bg-slate-900/85 border border-slate-700/80 backdrop-blur-md px-4 py-1.5 rounded-xl shadow-lg text-center">
+                    <div class="text-[10px] uppercase tracking-widest text-rose-400 font-extrabold">Búsqueda Policial</div>
+                    <div id="starsDisplay" class="text-lg sm:text-xl tracking-widest text-amber-400 drop-shadow">★☆☆☆☆</div>
+                </div>
+
+                <!-- Misión Rápida -->
+                <div id="missionBox" class="bg-slate-900/80 border border-indigo-500/40 backdrop-blur-md px-3 py-1 rounded-lg text-center shadow">
+                    <div class="text-[10px] text-indigo-300 font-bold uppercase tracking-wider">🎯 Reto Activo</div>
+                    <div id="missionText" class="text-xs font-semibold text-white">Destruye 2 patrullas (0/2)</div>
+                </div>
+
+                <!-- Barra de vida del Jefe Ariete SWAT -->
+                <div id="bossHud" class="hidden bg-slate-950/90 border-2 border-red-500/80 px-4 py-1.5 rounded-xl shadow-xl w-64 sm:w-80">
+                    <div class="flex justify-between items-center text-[11px] font-extrabold text-red-400 uppercase mb-1">
+                        <span>🚨 CAMIÓN ARIETE SWAT</span>
+                        <span id="bossHpText">100%</span>
+                    </div>
+                    <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+                        <div id="bossHpBar" class="h-full bg-gradient-to-r from-red-600 via-orange-500 to-yellow-400 transition-all duration-100" style="width: 100%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Derecha: Blindaje, Nitro y Sonido -->
+            <div class="flex items-start gap-2 ml-auto sm:ml-0">
+                <div class="bg-slate-900/85 border border-slate-700/80 backdrop-blur-md px-3.5 py-2 rounded-xl shadow-lg w-40 sm:w-48 flex flex-col gap-2">
+                    <div>
+                        <div class="flex justify-between text-[11px] font-bold mb-0.5">
+                            <span class="text-slate-300">BLINDAJE</span>
+                            <span id="healthText" class="text-emerald-400">100%</span>
+                        </div>
+                        <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                            <div id="healthBar" class="h-full bg-gradient-to-r from-rose-500 to-emerald-400 transition-all duration-100" style="width: 100%"></div>
+                        </div>
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-[11px] font-bold mb-0.5">
+                            <span class="text-slate-300">NITRO</span>
+                            <span id="nitroText" class="text-sky-400">100%</span>
+                        </div>
+                        <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                            <div id="nitroBar" class="h-full bg-gradient-to-r from-blue-600 to-cyan-400 transition-all duration-75" style="width: 100%"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <button id="muteBtn" class="pointer-events-auto bg-slate-900/85 hover:bg-slate-800 border border-slate-700/80 text-white w-10 h-10 rounded-xl flex items-center justify-center text-lg shadow-lg cursor-pointer" title="Silenciar / Activar sonido">
+                    🔊
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- GADGETS INFERIOR IZQUIERDA (ESCRITORIO) -->
+    <div id="gadgetsHud" class="hidden fixed bottom-4 left-4 pointer-events-none z-10 flex gap-2.5">
+        <div id="gadgetOilCard" class="bg-slate-900/85 border border-slate-700/80 backdrop-blur-md px-3 py-2 rounded-xl w-28 opacity-40">
+            <div class="flex justify-between items-center text-[11px] font-bold text-amber-400 mb-1">
+                <span>🛢️ ACEITE</span>
+                <span class="bg-slate-800 px-1.5 py-0.5 rounded text-[10px] text-white">E</span>
+            </div>
+            <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                <div id="oilCooldownBar" class="h-full bg-amber-400" style="width: 0%"></div>
+            </div>
+        </div>
+        <div id="gadgetEmpCard" class="bg-slate-900/85 border border-slate-700/80 backdrop-blur-md px-3 py-2 rounded-xl w-28 opacity-40">
+            <div class="flex justify-between items-center text-[11px] font-bold text-cyan-400 mb-1">
+                <span>⚡ PEM</span>
+                <span class="bg-slate-800 px-1.5 py-0.5 rounded text-[10px] text-white">Q</span>
+            </div>
+            <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                <div id="empCooldownBar" class="h-full bg-cyan-400" style="width: 0%"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- CONTROLES TÁCTILES (MÓVIL / TABLET) -->
+    <div id="touchControls" class="hidden fixed inset-x-0 bottom-4 px-4 flex justify-between items-end pointer-events-none z-20 sm:hidden">
+        <div class="flex gap-2.5 pointer-events-auto">
+            <button id="touchLeft" class="touch-pad w-14 h-14 rounded-full flex items-center justify-center text-xl font-bold">◀</button>
+            <button id="touchRight" class="touch-pad w-14 h-14 rounded-full flex items-center justify-center text-xl font-bold">▶</button>
+        </div>
+        <div class="flex flex-col items-end gap-2 pointer-events-auto">
+            <div class="flex gap-2">
+                <button id="touchOil" class="touch-pad w-11 h-11 rounded-full flex items-center justify-center text-base">🛢️</button>
+                <button id="touchEmp" class="touch-pad w-11 h-11 rounded-full flex items-center justify-center text-base">⚡</button>
+                <button id="touchNitro" class="touch-pad w-12 h-12 rounded-full flex items-center justify-center text-lg border-sky-400/60">🔥</button>
+            </div>
+            <div class="flex gap-2.5">
+                <button id="touchBrake" class="touch-pad w-14 h-14 rounded-full flex items-center justify-center text-xl font-bold">▼</button>
+                <button id="touchGas" class="touch-pad w-14 h-14 rounded-full flex items-center justify-center text-xl font-bold">▲</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- PANTALLA DE INICIO -->
+    <div id="startScreen" class="fixed inset-0 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 z-30">
+        <div class="bg-slate-900 border border-slate-700/80 rounded-3xl p-6 sm:p-8 max-w-lg w-full text-center shadow-2xl">
+            <div class="inline-block px-3 py-1 rounded-full bg-rose-500/15 border border-rose-500/40 text-rose-400 text-xs font-extrabold uppercase tracking-widest mb-2">
+                Edición Caos Total • 25 Rangos
+            </div>
+            <h1 class="font-racing text-4xl sm:text-5xl font-extrabold italic tracking-tight text-white siren-title mb-2">
+                FUGA POLICIAL 2D
+            </h1>
+            <p class="text-slate-400 text-sm mb-5 leading-relaxed">
+                Escapa en pista abierta, haz chocar a las patrullas entre sí, salta rampas, asalta furgones blindados y sobrevive hasta alcanzar el rango <span class="text-fuchsia-400 font-bold">UNREAL</span>.
+            </p>
+
+            <!-- Resumen de progreso guardado -->
+            <div class="grid grid-cols-2 gap-3 mb-5">
+                <div class="bg-slate-950/70 border border-slate-800 rounded-2xl p-3">
+                    <div class="text-[11px] uppercase text-slate-400 font-bold">💰 Banco Guardado</div>
+                    <div id="startBankDisplay" class="font-racing text-2xl font-bold text-emerald-400">$0</div>
+                </div>
+                <div class="bg-slate-950/70 border border-slate-800 rounded-2xl p-3">
+                    <div class="text-[11px] uppercase text-slate-400 font-bold">🏆 Rango Actual</div>
+                    <div id="startRankBadge" class="font-racing text-sm sm:text-base font-bold text-amber-400 mt-1">🥉 Bronce I</div>
+                </div>
+            </div>
+
+            <!-- Controles -->
+            <div class="grid grid-cols-2 gap-2 text-left text-xs text-slate-300 mb-6">
+                <div class="bg-slate-800/60 p-2.5 rounded-xl border border-slate-700/50">
+                    <span class="bg-slate-700 text-white font-bold px-1.5 py-0.5 rounded mr-1">WASD / ◀▲▼▶</span> Conducir
+                </div>
+                <div class="bg-slate-800/60 p-2.5 rounded-xl border border-slate-700/50">
+                    <span class="bg-slate-700 text-white font-bold px-1.5 py-0.5 rounded mr-1">ESPACIO</span> Nitro / Embestir
+                </div>
+                <div class="bg-slate-800/60 p-2.5 rounded-xl border border-slate-700/50">
+                    <span class="bg-slate-700 text-white font-bold px-1.5 py-0.5 rounded mr-1">E</span> Soltar Aceite
+                </div>
+                <div class="bg-slate-800/60 p-2.5 rounded-xl border border-slate-700/50">
+                    <span class="bg-slate-700 text-white font-bold px-1.5 py-0.5 rounded mr-1">Q</span> Pulso PEM
+                </div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-3">
+                <button id="startBtn" class="arcade-btn flex-1 bg-gradient-to-r from-rose-600 to-red-500 text-white font-racing text-lg font-bold py-3.5 px-6 rounded-2xl shadow-lg shadow-rose-600/30 cursor-pointer">
+                    🔥 ¡ARRANCAR FUGA!
+                </button>
+                <button id="openShopStartBtn" class="arcade-btn bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-racing text-lg font-bold py-3.5 px-6 rounded-2xl shadow-lg shadow-amber-500/25 cursor-pointer">
+                    🔧 TALLER
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- PANTALLA DE GAME OVER -->
+    <div id="gameOverScreen" class="hidden fixed inset-0 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4 z-30">
+        <div class="bg-slate-900 border border-rose-500/40 rounded-3xl p-6 sm:p-8 max-w-md w-full text-center shadow-2xl">
+            <h2 class="font-racing text-4xl font-extrabold text-rose-500 mb-1">¡ARRESTADO!</h2>
+            <p class="text-slate-400 text-sm mb-5">Tu vehículo fue destrozado, pero tu dinero y mejoras están a salvo.</p>
+
+            <div class="grid grid-cols-3 gap-2.5 bg-slate-950/80 border border-slate-800 p-3.5 rounded-2xl mb-4">
+                <div>
+                    <div class="text-[10px] uppercase text-slate-400 font-bold">Botín Fuga</div>
+                    <div id="finalMoney" class="font-racing text-xl font-bold text-emerald-400">$0</div>
+                </div>
+                <div>
+                    <div class="text-[10px] uppercase text-slate-400 font-bold">Tiempo</div>
+                    <div id="finalTime" class="font-racing text-xl font-bold text-sky-400">00:00</div>
+                </div>
+                <div>
+                    <div class="text-[10px] uppercase text-slate-400 font-bold">Patrullas</div>
+                    <div id="finalCops" class="font-racing text-xl font-bold text-amber-400">0</div>
+                </div>
+            </div>
+
+            <div class="bg-slate-800/70 border border-slate-700 rounded-xl p-3 mb-5 text-xs">
+                <div class="text-slate-400">Rango alcanzado en esta fuga:</div>
+                <div id="finalRankReached" class="font-racing text-lg font-bold text-amber-300 mt-0.5">🥉 Bronce I</div>
+                <div id="bestRankRecord" class="text-[11px] text-slate-400 mt-1">Récord histórico: Bronce I</div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-3">
+                <button id="restartBtn" class="arcade-btn flex-1 bg-gradient-to-r from-rose-600 to-red-500 text-white font-racing text-lg font-bold py-3.5 px-5 rounded-2xl shadow-lg cursor-pointer">
+                    🔄 VOLVER A HUIR
+                </button>
+                <button id="openShopOverBtn" class="arcade-btn bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-racing text-lg font-bold py-3.5 px-5 rounded-2xl shadow-lg cursor-pointer">
+                    🔧 TALLER
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- PANTALLA DE TALLER CLANDESTINO -->
+    <div id="shopScreen" class="hidden fixed inset-0 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 z-40">
+        <div class="bg-slate-900 border border-amber-500/30 rounded-3xl p-5 sm:p-6 max-w-3xl w-full max-h-[92vh] flex flex-col shadow-2xl">
+            <div class="flex flex-wrap justify-between items-center gap-2 pb-3 border-b border-slate-800">
+                <div>
+                    <h2 class="font-racing text-2xl sm:text-3xl font-extrabold text-amber-400">🔧 TALLER CLANDESTINO</h2>
+                    <p class="text-xs text-slate-400">Todo tu progreso se guarda automáticamente en este navegador.</p>
+                </div>
+                <div class="bg-emerald-500/15 border border-emerald-500/40 px-4 py-1.5 rounded-full">
+                    <span class="text-xs text-emerald-300 font-bold">Saldo: </span>
+                    <span id="shopBalanceDisplay" class="font-racing text-lg font-bold text-emerald-400">$0</span>
+                </div>
+            </div>
+
+            <div class="overflow-y-auto py-4 pr-1 space-y-5 flex-1">
+                <!-- Selección de Clase de Vehículo -->
+                <div>
+                    <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-400 mb-2">🚘 Clase de Vehículo</h3>
+                    <div id="vehicleClassesGrid" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5"></div>
+                </div>
+
+                <!-- Mejoras de Rendimiento y Gadgets -->
+                <div>
+                    <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-400 mb-2">⚙️ Mejoras y Armas Evasivas</h3>
+                    <div id="upgradesGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+                </div>
+
+                <!-- Colores de Pintura -->
+                <div>
+                    <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-400 mb-2">🎨 Pintura de Carrocería</h3>
+                    <div id="colorsGrid" class="grid grid-cols-3 sm:grid-cols-6 gap-2"></div>
+                </div>
+            </div>
+
+            <div class="pt-3 border-t border-slate-800 flex flex-wrap justify-between items-center gap-3">
+                <button id="resetSaveBtn" class="text-xs text-slate-500 hover:text-rose-400 underline cursor-pointer">
+                    Borrar datos guardados
+                </button>
+                <div class="flex gap-3 ml-auto">
+                    <button id="closeShopBtn" class="arcade-btn bg-slate-800 hover:bg-slate-700 text-white font-racing font-bold py-2.5 px-5 rounded-xl cursor-pointer">
+                        VOLVER
+                    </button>
+                    <button id="playFromShopBtn" class="arcade-btn bg-gradient-to-r from-rose-600 to-red-500 text-white font-racing font-bold py-2.5 px-6 rounded-xl shadow-lg cursor-pointer">
+                        🔥 ¡A CORRER!
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ============================================================================
+        // CONFIGURACIÓN DE CANVAS Y REDIMENSIONADO RESPONSIVO
+        // ============================================================================
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // ============================================================================
+        // SISTEMA DE RANGOS COMPETITIVOS (25 RANGOS)
+        // ============================================================================
+        // Progresión: empieza en 60s (1 min) y aumenta +60s (+1 min) por cada salto de rango:
+        // Bronce I -> II: +1:00 (01:00) | II -> III: +2:00 (03:00) | III -> Plata I: +3:00 (06:00) | Plata I -> II: +4:00 (10:00)...
+        const RANKS = [
+            { name: 'Bronce I', icon: '🥉', color: '#cd7f32', minTime: 0 },
+            { name: 'Bronce II', icon: '🥉', color: '#d98a3c', minTime: 60 },
+            { name: 'Bronce III', icon: '🥉', color: '#e59a4c', minTime: 180 },
+            { name: 'Plata I', icon: '🥈', color: '#94a3b8', minTime: 360 },
+            { name: 'Plata II', icon: '🥈', color: '#cbd5e1', minTime: 600 },
+            { name: 'Plata III', icon: '🥈', color: '#f1f5f9', minTime: 900 },
+            { name: 'Oro I', icon: '🥇', color: '#eab308', minTime: 1260 },
+            { name: 'Oro II', icon: '🥇', color: '#facc15', minTime: 1680 },
+            { name: 'Oro III', icon: '🥇', color: '#fef08a', minTime: 2160 },
+            { name: 'Diamante I', icon: '💎', color: '#38bdf8', minTime: 2700 },
+            { name: 'Diamante II', icon: '💎', color: '#7dd3fc', minTime: 3300 },
+            { name: 'Diamante III', icon: '💎', color: '#bae6fd', minTime: 3960 },
+            { name: 'Mítico I', icon: '🔮', color: '#a855f7', minTime: 4680 },
+            { name: 'Mítico II', icon: '🔮', color: '#c084fc', minTime: 5460 },
+            { name: 'Mítico III', icon: '🔮', color: '#e9d5ff', minTime: 6300 },
+            { name: 'Platino I', icon: '💠', color: '#2dd4bf', minTime: 7200 },
+            { name: 'Platino II', icon: '💠', color: '#5eead4', minTime: 8160 },
+            { name: 'Platino III', icon: '💠', color: '#99f6e4', minTime: 9180 },
+            { name: 'Maestro I', icon: '🔥', color: '#f97316', minTime: 10260 },
+            { name: 'Maestro II', icon: '🔥', color: '#fb923c', minTime: 11400 },
+            { name: 'Maestro III', icon: '🔥', color: '#fdba74', minTime: 12600 },
+            { name: 'Pro I', icon: '⚡', color: '#ec4899', minTime: 13860 },
+            { name: 'Pro II', icon: '⚡', color: '#f472b6', minTime: 15180 },
+            { name: 'Pro III', icon: '⚡', color: '#f9a8d4', minTime: 16560 },
+            { name: 'UNREAL', icon: '👑', color: '#f43f5e', minTime: 18000 }
+        ];
+
+        function getRankIndexForTime(seconds) {
+            let idx = 0;
+            for (let i = 0; i < RANKS.length; i++) {
+                if (seconds >= RANKS[i].minTime) idx = i;
+                else break;
+            }
+            return idx;
+        }
+
+        function formatTime(sec) {
+            const m = Math.floor(sec / 60);
+            const s = Math.floor(sec % 60);
+            return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+        }
+
+        // ============================================================================
+        // PERSISTENCIA EN LOCALSTORAGE (NO SE BORRA AL SALIR)
+        // ============================================================================
+        const defaultUpgrades = {
+            engine: 1,
+            tires: 1,
+            armor: 1,
+            nitro: 1,
+            magnet: 1,
+            oil: 0,
+            emp: 0,
+            vehicleClass: 'sport',
+            unlockedClasses: ['sport'],
+            color: '#ef4444',
+            unlockedColors: ['#ef4444']
+        };
+
+        let playerUpgrades = { ...defaultUpgrades };
+        try {
+            const savedUpg = localStorage.getItem('fugaPolicial_upgrades_v2');
+            if (savedUpg) {
+                playerUpgrades = { ...defaultUpgrades, ...JSON.parse(savedUpg) };
+            }
+        } catch (e) {}
+
+        let bankMoney = parseInt(localStorage.getItem('fugaPolicial_bankMoney')) || 0;
+        let runMoney = 0;
+        let highScore = parseInt(localStorage.getItem('fugaPolicial_highScore')) || 0;
+        let bestSurvivalTime = parseFloat(localStorage.getItem('fugaPolicial_bestTime')) || 0;
+        let permanentRankIndex = parseInt(localStorage.getItem('fugaPolicial_permRankIndex'));
+        if (isNaN(permanentRankIndex)) {
+            const legacyTime = parseFloat(localStorage.getItem('fugaPolicial_permRankTime')) || 0;
+            permanentRankIndex = getRankIndexForTime(legacyTime);
+        }
+        permanentRankIndex = Math.max(0, Math.min(RANKS.length - 1, permanentRankIndex));
+        let permanentRankTime = RANKS[permanentRankIndex].minTime;
+        let totalWreckedCareer = parseInt(localStorage.getItem('fugaPolicial_totalWrecked')) || 0;
+        let survivalTime = 0;
+
+        // ============================================================================
+        // CATÁLOGO DEL TALLER (CLASES, MEJORAS Y COLORES)
+        // ============================================================================
+        const VEHICLE_CLASSES = [
+            {
+                id: 'sport',
+                name: '🏎️ Deportivo GT',
+                desc: 'Equilibrado, ágil y rápido en curvas.',
+                cost: 0,
+                speedMult: 1.0,
+                turnMult: 1.0,
+                ramMult: 1.0,
+                dmgResist: 1.0,
+                spikeImmune: false
+            },
+            {
+                id: 'suv',
+                name: '🚙 Todoterreno Ariete',
+                desc: 'Doble daño al embestir, +30% blindaje e inmune a pinchos.',
+                cost: 1800,
+                speedMult: 0.92,
+                turnMult: 0.88,
+                ramMult: 2.0,
+                dmgResist: 0.7,
+                spikeImmune: true
+            },
+            {
+                id: 'hyper',
+                name: '⚡ Hiperdeportivo X',
+                desc: 'Velocidad punta extrema y giro ultrarrápido.',
+                cost: 3500,
+                speedMult: 1.18,
+                turnMult: 1.22,
+                ramMult: 1.2,
+                dmgResist: 1.1,
+                spikeImmune: false
+            }
+        ];
+
+        const UPGRADE_CATALOG = [
+            { id: 'engine', name: '🚀 Motor Turbo', desc: 'Aumenta velocidad máxima y aceleración.', max: 5, costs: [250, 600, 1200, 2200] },
+            { id: 'tires', name: '🛞 Neumáticos Racing', desc: 'Mejora el agarre y el giro en derrapes.', max: 5, costs: [200, 500, 1000, 1900] },
+            { id: 'armor', name: '🛡️ Chasis Reforzado', desc: 'Aumenta tu blindaje máximo.', max: 5, costs: [250, 600, 1200, 2200] },
+            { id: 'nitro', name: '🔥 Tanque Nitro', desc: 'Más potencia de nitro y recarga rápida.', max: 5, costs: [300, 700, 1400, 2500] },
+            { id: 'magnet', name: '🧲 Imán de Botín', desc: 'Atrae bolsas de dinero desde más lejos.', max: 4, costs: [300, 750, 1600] },
+            { id: 'oil', name: '🛢️ Dispensador Aceite [E]', desc: 'Suelta aceite que hace trompear patrullas.', max: 3, costs: [450, 1100, 2200] },
+            { id: 'emp', name: '⚡ Pulso PEM [Q]', desc: 'Onda eléctrica que paraliza patrullas.', max: 3, costs: [650, 1500, 3000] }
+        ];
+
+        const PAINT_COLORS = [
+            { name: 'Rojo Fuga', hex: '#ef4444', cost: 0 },
+            { name: 'Azul Nitro', hex: '#3b82f6', cost: 250 },
+            { name: 'Verde Tóxico', hex: '#10b981', cost: 400 },
+            { name: 'Amarillo Taxi', hex: '#eab308', cost: 500 },
+            { name: 'Morado Neón', hex: '#a855f7', cost: 800 },
+            { name: 'Negro Sigilo', hex: '#1e293b', cost: 1200 }
+        ];
+
+        function getPlayerStats() {
+            const vc = VEHICLE_CLASSES.find(c => c.id === playerUpgrades.vehicleClass) || VEHICLE_CLASSES[0];
+            return {
+                maxSpeed: (390 + (playerUpgrades.engine - 1) * 38) * vc.speedMult,
+                accel: (640 + (playerUpgrades.engine - 1) * 55) * vc.speedMult,
+                turnRate: (3.2 + (playerUpgrades.tires - 1) * 0.28) * vc.turnMult,
+                maxHealth: Math.round((100 + (playerUpgrades.armor - 1) * 30) / vc.dmgResist),
+                nitroBoost: 170 + (playerUpgrades.nitro - 1) * 24,
+                nitroRegen: 14 + (playerUpgrades.nitro - 1) * 3.5,
+                magnetRadius: 65 + (playerUpgrades.magnet - 1) * 55,
+                oilCooldown: playerUpgrades.oil > 0 ? Math.max(4, 11 - playerUpgrades.oil * 2) : 0,
+                empCooldown: playerUpgrades.emp > 0 ? Math.max(6, 15 - playerUpgrades.emp * 2.5) : 0,
+                empRadius: 190 + playerUpgrades.emp * 55,
+                ramMult: vc.ramMult,
+                dmgResist: vc.dmgResist,
+                spikeImmune: vc.spikeImmune
+            };
+        }
+
+        // ============================================================================
+        // MOTOR DE AUDIO SINTETIZADO (WEB AUDIO API)
+        // ============================================================================
+        class SoundEngine {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+                this.sirenTimer = 0;
+                this.sirenHigh = false;
+            }
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) this.ctx = new AudioCtx();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+            playTone(freq, type, duration, vol = 0.12, slideTo = null) {
+                if (this.muted || !this.ctx) return;
+                try {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = type;
+                    osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+                    if (slideTo) {
+                        osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), this.ctx.currentTime + duration);
+                    }
+                    gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start();
+                    osc.stop(this.ctx.currentTime + duration);
+                } catch (e) {}
+            }
+            playCash() {
+                this.playTone(880, 'sine', 0.12, 0.1, 1320);
+            }
+            playRankUp() {
+                this.playTone(523.25, 'triangle', 0.15, 0.15);
+                setTimeout(() => this.playTone(659.25, 'triangle', 0.15, 0.15), 90);
+                setTimeout(() => this.playTone(783.99, 'triangle', 0.25, 0.18), 180);
+            }
+            playJump() {
+                this.playTone(220, 'sawtooth', 0.28, 0.12, 620);
+            }
+            playEmp() {
+                this.playTone(600, 'sawtooth', 0.4, 0.16, 70);
+            }
+            playCrash(intensity = 0.8) {
+                this.playTone(130 * intensity, 'square', 0.22, 0.16, 35);
+            }
+            updateSiren(dt, active) {
+                if (!active || this.muted || !this.ctx) return;
+                this.sirenTimer -= dt;
+                if (this.sirenTimer <= 0) {
+                    this.sirenTimer = 0.48;
+                    this.sirenHigh = !this.sirenHigh;
+                    this.playTone(this.sirenHigh ? 780 : 610, 'sine', 0.42, 0.025);
+                }
+            }
+        }
+        const sound = new SoundEngine();
+
+        document.getElementById('muteBtn').addEventListener('click', () => {
+            sound.muted = !sound.muted;
+            document.getElementById('muteBtn').textContent = sound.muted ? '🔇' : '🔊';
+        });
+
+        // ============================================================================
+        // CONTROLES DE TECLADO Y TÁCTILES
+        // ============================================================================
+        const keys = { up: false, down: false, left: false, right: false, nitro: false };
+
+        window.addEventListener('keydown', (e) => {
+            const k = e.key.toLowerCase();
+            if (k === 'w' || e.key === 'ArrowUp') keys.up = true;
+            if (k === 's' || e.key === 'ArrowDown') keys.down = true;
+            if (k === 'a' || e.key === 'ArrowLeft') keys.left = true;
+            if (k === 'd' || e.key === 'ArrowRight') keys.right = true;
+            if (e.code === 'Space') {
+                keys.nitro = true;
+                if (gameState === 'PLAYING') e.preventDefault();
+            }
+            if (k === 'e' && gameState === 'PLAYING') useOilGadget();
+            if (k === 'q' && gameState === 'PLAYING') useEmpGadget();
+        });
+
+        window.addEventListener('keyup', (e) => {
+            const k = e.key.toLowerCase();
+            if (k === 'w' || e.key === 'ArrowUp') keys.up = false;
+            if (k === 's' || e.key === 'ArrowDown') keys.down = false;
+            if (k === 'a' || e.key === 'ArrowLeft') keys.left = false;
+            if (k === 'd' || e.key === 'ArrowRight') keys.right = false;
+            if (e.code === 'Space') keys.nitro = false;
+        });
+
+        function bindTouchButton(id, keyName, actionFn = null) {
+            const el = document.getElementById(id);
+            if (!el) return;
+            const start = (e) => {
+                e.preventDefault();
+                if (keyName) keys[keyName] = true;
+                if (actionFn) actionFn();
+            };
+            const end = (e) => {
+                e.preventDefault();
+                if (keyName) keys[keyName] = false;
+            };
+            el.addEventListener('touchstart', start, { passive: false });
+            el.addEventListener('touchend', end, { passive: false });
+            el.addEventListener('mousedown', start);
+            el.addEventListener('mouseup', end);
+            el.addEventListener('mouseleave', end);
+        }
+        bindTouchButton('touchLeft', 'left');
+        bindTouchButton('touchRight', 'right');
+        bindTouchButton('touchGas', 'up');
+        bindTouchButton('touchBrake', 'down');
+        bindTouchButton('touchNitro', 'nitro');
+        bindTouchButton('touchOil', null, () => useOilGadget());
+        bindTouchButton('touchEmp', null, () => useEmpGadget());
+
+        function saveProgress() {
+            try {
+                localStorage.setItem('fugaPolicial_bankMoney', Math.floor(bankMoney));
+                localStorage.setItem('fugaPolicial_highScore', Math.floor(highScore));
+                localStorage.setItem('fugaPolicial_bestTime', bestSurvivalTime);
+                localStorage.setItem('fugaPolicial_permRankIndex', permanentRankIndex);
+                localStorage.setItem('fugaPolicial_permRankTime', RANKS[permanentRankIndex].minTime);
+                localStorage.setItem('fugaPolicial_totalWrecked', totalWreckedCareer);
+                localStorage.setItem('fugaPolicial_upgrades_v2', JSON.stringify(playerUpgrades));
+            } catch (e) {}
+            updateBankDisplays();
+        }
+
+        function updateBankDisplays() {
+            const formatted = `$${Math.floor(bankMoney).toLocaleString()}`;
+            const startBank = document.getElementById('startBankDisplay');
+            const shopBal = document.getElementById('shopBalanceDisplay');
+            const startRank = document.getElementById('startRankBadge');
+            if (startBank) startBank.textContent = formatted;
+            if (shopBal) shopBal.textContent = formatted;
+            if (startRank) {
+                const activeR = RANKS[permanentRankIndex];
+                startRank.textContent = `${activeR.icon} ${activeR.name}`;
+                startRank.style.color = activeR.color;
+            }
+            const moneyDisplay = document.getElementById('moneyDisplay');
+            const runMoneyDisplay = document.getElementById('runMoneyDisplay');
+            if (moneyDisplay) moneyDisplay.textContent = formatted;
+            if (runMoneyDisplay) runMoneyDisplay.textContent = `$${Math.floor(runMoney).toLocaleString()}`;
+        }
+
+        // ============================================================================
+        // ESTADO DEL MUNDO Y ENTIDADES
+        // ============================================================================
+        let gameState = 'START';
+        let wantedLevel = 1;
+        let copsWrecked = 0;
+        let currentRunRankIndex = 0;
+        let screenShake = 0;
+        let autoSaveTimer = 0;
+        let cashTickTimer = 0;
+        let policeSpawnTimer = 1.5;
+        let spikeSpawnTimer = 14;
+        let vanSpawnTimer = 18;
+        let bossNextThreshold = 8;
+
+        const camera = { x: 0, y: 0 };
+        const player = {
+            x: 0, y: 0, vx: 0, vy: 0, angle: -Math.PI / 2,
+            width: 24, height: 44,
+            z: 0, vz: 0,
+            health: 100, maxHealth: 100,
+            nitro: 100, maxNitro: 100,
+            invulnTimer: 0,
+            flatTireTimer: 0,
+            shieldTimer: 0,
+            ghostTimer: 0,
+            doubleCashTimer: 0,
+            oilCooldown: 0,
+            empCooldown: 0,
+            isDrifting: false
+        };
+
+        let policeCars = [];
+        let pickups = [];
+        let ramps = [];
+        let spikeStrips = [];
+        let oilSlicks = [];
+        let empWaves = [];
+        let particles = [];
+        let floatingTexts = [];
+        let skidMarks = [];
+        let armoredVan = null;
+        let bossTruck = null;
+        const helicopter = { active: false, x: 0, y: 0, spotX: 0, spotY: 0, radius: 135, tracking: false };
+
+        // Sistema de Misiones Rápidas
+        const MISSION_TEMPLATES = [
+            { type: 'wreck', target: 2, reward: 300, label: 'Destruye 2 patrullas' },
+            { type: 'cash', target: 4, reward: 250, label: 'Recoge 4 bolsas de dinero' },
+            { type: 'jump', target: 2, reward: 350, label: 'Salta 2 rampas' },
+            { type: 'drift', target: 4, reward: 300, label: 'Derrapa 4 segundos' }
+        ];
+        let activeMission = { type: 'wreck', progress: 0, target: 2, reward: 300, label: 'Destruye 2 patrullas' };
+
+        function pickNewMission() {
+            const tpl = MISSION_TEMPLATES[Math.floor(Math.random() * MISSION_TEMPLATES.length)];
+            activeMission = { ...tpl, progress: 0 };
+            updateMissionUI();
+        }
+
+        function updateMissionUI() {
+            const el = document.getElementById('missionText');
+            if (!el) return;
+            const cur = activeMission.type === 'drift'
+                ? activeMission.progress.toFixed(1)
+                : Math.floor(activeMission.progress);
+            el.textContent = `${activeMission.label} (${cur}/${activeMission.target}) • +$${activeMission.reward}`;
+        }
+
+        function advanceMission(type, amount = 1) {
+            if (activeMission.type !== type) return;
+            activeMission.progress += amount;
+            if (activeMission.progress >= activeMission.target) {
+                const bonus = addRunCash(activeMission.reward);
+                sound.playRankUp();
+                showFloatingText(player.x, player.y - 45, `🎯 ¡RETO COMPLETADO! +$${bonus}`, '#818cf8');
+                pickNewMission();
+            } else {
+                updateMissionUI();
+            }
+        }
+
+        function addRunCash(baseAmount) {
+            const mult = player.doubleCashTimer > 0 ? 3 : 1;
+            const total = Math.round(baseAmount * mult);
+            runMoney += total;
+            if (runMoney > highScore) highScore = runMoney;
+            return total;
+        }
+
+        function spawnParticles(x, y, color, count = 10, maxSpeed = 160) {
+            for (let i = 0; i < count; i++) {
+                const a = Math.random() * Math.PI * 2;
+                const sp = 30 + Math.random() * maxSpeed;
+                const life = 0.35 + Math.random() * 0.45;
+                particles.push({
+                    x, y,
+                    vx: Math.cos(a) * sp,
+                    vy: Math.sin(a) * sp,
+                    life, maxLife: life,
+                    color,
+                    size: 2.5 + Math.random() * 3.5
+                });
+            }
+        }
+
+        function showFloatingText(x, y, text, color = '#ffffff') {
+            floatingTexts.push({ x, y, text, color, life: 1.5 });
+        }
+
+        function spawnPickup(x, y, forcedType = null) {
+            let type = forcedType;
+            if (!type) {
+                const r = Math.random();
+                if (r < 0.62) type = 'cash';
+                else if (r < 0.75) type = 'nitro';
+                else if (r < 0.85) type = 'repair';
+                else if (r < 0.91) type = 'shield';
+                else if (r < 0.96) type = 'ghost';
+                else type = 'x3';
+            }
+            pickups.push({ x, y, type, pulse: Math.random() * Math.PI * 2 });
+        }
+
+        function spawnRampAroundPlayer() {
+            const a = Math.random() * Math.PI * 2;
+            const d = 450 + Math.random() * 650;
+            ramps.push({
+                x: player.x + Math.cos(a) * d,
+                y: player.y + Math.sin(a) * d,
+                angle: Math.random() * Math.PI * 2,
+                width: 48,
+                length: 68
+            });
+        }
+
+        function spawnSpikeStripAhead() {
+            const aheadDist = 520;
+            const ang = player.angle + (Math.random() - 0.5) * 0.5;
+            spikeStrips.push({
+                x: player.x + Math.cos(ang) * aheadDist,
+                y: player.y + Math.sin(ang) * aheadDist,
+                angle: ang + Math.PI / 2,
+                length: 130,
+                life: 18
+            });
+        }
+
+        function spawnArmoredVan() {
+            const a = Math.random() * Math.PI * 2;
+            const d = 750;
+            armoredVan = {
+                x: player.x + Math.cos(a) * d,
+                y: player.y + Math.sin(a) * d,
+                angle: a + Math.PI + (Math.random() - 0.5) * 0.6,
+                speed: 220,
+                hp: 260,
+                width: 32,
+                height: 62
+            };
+            showFloatingText(player.x, player.y - 45, '💰 ¡FURGÓN BLINDADO CERCA!', '#facc15');
+        }
+
+        function spawnBossTruck() {
+            const a = Math.random() * Math.PI * 2;
+            const d = 680;
+            bossTruck = {
+                x: player.x + Math.cos(a) * d,
+                y: player.y + Math.sin(a) * d,
+                angle: a + Math.PI,
+                hp: 900,
+                maxHp: 900,
+                stunTimer: 0,
+                width: 40,
+                height: 76
+            };
+            document.getElementById('bossHud').classList.remove('hidden');
+            sound.playCrash(1.1);
+            showFloatingText(player.x, player.y - 50, '🚨 ¡JEFE CAMIÓN ARIETE SWAT!', '#ef4444');
+        }
+
+        function spawnPoliceCar() {
+            const a = Math.random() * Math.PI * 2;
+            const d = 650 + Math.random() * 250;
+            const isSwat = wantedLevel >= 3 && Math.random() < (wantedLevel - 2) * 0.25;
+            policeCars.push({
+                x: player.x + Math.cos(a) * d,
+                y: player.y + Math.sin(a) * d,
+                vx: 0, vy: 0,
+                angle: a + Math.PI,
+                width: isSwat ? 28 : 23,
+                height: isSwat ? 50 : 42,
+                maxSpeed: (isSwat ? 345 : 325) + wantedLevel * 18,
+                hp: isSwat ? 160 : 85,
+                isSwat,
+                stunTimer: 0,
+                spinTimer: 0,
+                sirenPhase: Math.random() * 6
+            });
+        }
+
+        function destroyPoliceCar(cop, index) {
+            policeCars.splice(index, 1);
+            copsWrecked++;
+            totalWreckedCareer++;
+            const reward = addRunCash(cop.isSwat ? 220 : 120);
+            sound.playCrash(1.0);
+            screenShake = 10;
+            spawnParticles(cop.x, cop.y, '#f97316', 22, 240);
+            showFloatingText(cop.x, cop.y - 20, `💥 +$${reward}`, '#fb923c');
+            advanceMission('wreck', 1);
+            if (Math.random() < 0.65) {
+                spawnPickup(cop.x, cop.y);
+            }
+        }
+
+        function useOilGadget() {
+            const stats = getPlayerStats();
+            if (playerUpgrades.oil <= 0 || player.oilCooldown > 0) return;
+            player.oilCooldown = stats.oilCooldown;
+            oilSlicks.push({
+                x: player.x - Math.cos(player.angle) * 32,
+                y: player.y - Math.sin(player.angle) * 32,
+                radius: 36 + playerUpgrades.oil * 6,
+                life: 14
+            });
+            sound.playTone(180, 'sine', 0.2, 0.12, 90);
+        }
+
+        function useEmpGadget() {
+            const stats = getPlayerStats();
+            if (playerUpgrades.emp <= 0 || player.empCooldown > 0) return;
+            player.empCooldown = stats.empCooldown;
+            sound.playEmp();
+            empWaves.push({ x: player.x, y: player.y, radius: 15, maxRadius: stats.empRadius, alpha: 1 });
+            policeCars.forEach(cop => {
+                if (Math.hypot(cop.x - player.x, cop.y - player.y) <= stats.empRadius) {
+                    cop.stunTimer = 3.5 + playerUpgrades.emp * 0.6;
+                    cop.hp -= 45;
+                }
+            });
+            if (bossTruck && Math.hypot(bossTruck.x - player.x, bossTruck.y - player.y) <= stats.empRadius) {
+                bossTruck.stunTimer = 2.5;
+                bossTruck.hp -= 120;
+            }
+        }
+
+        function startGame() {
+            sound.init();
+            const stats = getPlayerStats();
+
+            gameState = 'PLAYING';
+            runMoney = 0;
+            survivalTime = 0;
+            // Empieza exactamente desde el último rango consolidado sin morir
+            permanentRankTime = RANKS[permanentRankIndex].minTime;
+            currentRunRankIndex = permanentRankIndex;
+            wantedLevel = 1;
+            copsWrecked = 0;
+            screenShake = 0;
+            bossNextThreshold = 8;
+
+            player.x = 0;
+            player.y = 0;
+            player.vx = 0;
+            player.vy = 0;
+            player.angle = -Math.PI / 2;
+            player.z = 0;
+            player.vz = 0;
+            player.maxHealth = stats.maxHealth;
+            player.health = stats.maxHealth;
+            player.maxNitro = 100;
+            player.nitro = 100;
+            player.invulnTimer = 1.5;
+            player.flatTireTimer = 0;
+            player.shieldTimer = 0;
+            player.ghostTimer = 0;
+            player.doubleCashTimer = 0;
+            player.oilCooldown = 0;
+            player.empCooldown = 0;
+
+            camera.x = 0;
+            camera.y = 0;
+
+            policeCars = [];
+            pickups = [];
+            ramps = [];
+            spikeStrips = [];
+            oilSlicks = [];
+            empWaves = [];
+            particles = [];
+            floatingTexts = [];
+            skidMarks = [];
+            armoredVan = null;
+            bossTruck = null;
+            helicopter.active = false;
+            helicopter.tracking = false;
+
+            for (let i = 0; i < 6; i++) spawnRampAroundPlayer();
+            for (let i = 0; i < 16; i++) {
+                const a = Math.random() * Math.PI * 2;
+                const d = 220 + Math.random() * 850;
+                spawnPickup(Math.cos(a) * d, Math.sin(a) * d);
+            }
+            spawnPoliceCar();
+            spawnPoliceCar();
+            pickNewMission();
+
+            document.getElementById('startScreen').classList.add('hidden');
+            document.getElementById('gameOverScreen').classList.add('hidden');
+            document.getElementById('shopScreen').classList.add('hidden');
+            document.getElementById('bossHud').classList.add('hidden');
+            document.getElementById('hud').classList.remove('hidden');
+            document.getElementById('gadgetsHud').classList.remove('hidden');
+            document.getElementById('touchControls').classList.remove('hidden');
+
+            document.getElementById('gadgetOilCard').classList.toggle('opacity-40', playerUpgrades.oil <= 0);
+            document.getElementById('gadgetEmpCard').classList.toggle('opacity-40', playerUpgrades.emp <= 0);
+            updateHUD();
+        }
+
+        function triggerGameOver() {
+            gameState = 'GAMEOVER';
+            sound.playCrash(0.5);
+            spawnParticles(player.x, player.y, '#ef4444', 35, 300);
+
+            bankMoney += runMoney;
+            const runEarned = runMoney;
+            runMoney = 0;
+            if (survivalTime > bestSurvivalTime) {
+                bestSurvivalTime = survivalTime;
+            }
+            // Al morir vuelves al inicio del último rango que alcanzaste sin morir
+            permanentRankTime = RANKS[permanentRankIndex].minTime;
+            const currentPermRank = RANKS[permanentRankIndex];
+            const nextPermRank = RANKS[permanentRankIndex + 1];
+
+            saveProgress();
+
+            document.getElementById('hud').classList.add('hidden');
+            document.getElementById('gadgetsHud').classList.add('hidden');
+            document.getElementById('touchControls').classList.add('hidden');
+            document.getElementById('gameOverScreen').classList.remove('hidden');
+
+            document.getElementById('finalMoney').textContent = `+$${runEarned.toLocaleString()}`;
+            document.getElementById('finalTime').textContent = formatTime(survivalTime);
+            document.getElementById('finalCops').textContent = copsWrecked;
+
+            const finalRankEl = document.getElementById('finalRankReached');
+            finalRankEl.textContent = `${currentPermRank.icon} ${currentPermRank.name}`;
+            finalRankEl.style.color = currentPermRank.color;
+            document.getElementById('bestRankRecord').textContent = nextPermRank
+                ? `Rango consolidado: ${currentPermRank.name} • Aguanta ${formatTime(nextPermRank.minTime - currentPermRank.minTime)} sin morir para ${nextPermRank.name}`
+                : `¡Has consolidado el rango máximo UNREAL!`;
+        }
+
+        // ============================================================================
+        // LÓGICA PRINCIPAL DE ACTUALIZACIÓN (UPDATE)
+        // ============================================================================
+        function update(dt) {
+            if (gameState !== 'PLAYING') return;
+
+            const stats = getPlayerStats();
+            survivalTime += dt;
+            permanentRankTime += dt;
+            if (survivalTime > bestSurvivalTime) bestSurvivalTime = survivalTime;
+
+            // Autoguardado cada 2 segundos
+            autoSaveTimer += dt;
+            if (autoSaveTimer >= 2.0) {
+                autoSaveTimer = 0;
+                try {
+                    localStorage.setItem('fugaPolicial_permRankIndex', permanentRankIndex);
+                    localStorage.setItem('fugaPolicial_bestTime', bestSurvivalTime);
+                    localStorage.setItem('fugaPolicial_totalWrecked', totalWreckedCareer);
+                    localStorage.setItem('fugaPolicial_bankMoney', Math.floor(bankMoney + runMoney));
+                } catch (e) {}
+            }
+
+            // Comprobar subida de rango competitivo (se consolida al alcanzarlo sin morir)
+            const newRankIdx = getRankIndexForTime(permanentRankTime);
+            if (newRankIdx > currentRunRankIndex) {
+                currentRunRankIndex = newRankIdx;
+                permanentRankIndex = newRankIdx;
+                const r = RANKS[currentRunRankIndex];
+                sound.playRankUp();
+                spawnParticles(player.x, player.y, r.color, 30, 260);
+                showFloatingText(player.x, player.y - 55, `🏆 ¡ASCENSO A ${r.name.toUpperCase()}! (GUARDADO)`, r.color);
+                try {
+                    localStorage.setItem('fugaPolicial_permRankIndex', permanentRankIndex);
+                    localStorage.setItem('fugaPolicial_permRankTime', r.minTime);
+                } catch (e) {}
+            }
+
+            // Nivel de búsqueda (1 a 5 estrellas)
+            wantedLevel = Math.min(5, 1 + Math.floor(survivalTime / 24));
+            sound.updateSiren(dt, policeCars.length > 0 && player.ghostTimer <= 0);
+
+            // Ingreso pasivo por sobrevivir
+            cashTickTimer += dt;
+            if (cashTickTimer >= 1.0) {
+                cashTickTimer = 0;
+                addRunCash(10 * wantedLevel);
+            }
+
+            // Temporizadores del jugador
+            if (player.invulnTimer > 0) player.invulnTimer -= dt;
+            if (player.flatTireTimer > 0) player.flatTireTimer -= dt;
+            if (player.shieldTimer > 0) player.shieldTimer -= dt;
+            if (player.ghostTimer > 0) player.ghostTimer -= dt;
+            if (player.doubleCashTimer > 0) player.doubleCashTimer -= dt;
+            if (player.oilCooldown > 0) player.oilCooldown = Math.max(0, player.oilCooldown - dt);
+            if (player.empCooldown > 0) player.empCooldown = Math.max(0, player.empCooldown - dt);
+            if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 32);
+
+            // Física de salto (eje Z)
+            if (player.z > 0 || player.vz > 0) {
+                player.z += player.vz * dt;
+                player.vz -= 780 * dt;
+                if (player.z <= 0) {
+                    player.z = 0;
+                    player.vz = 0;
+                    spawnParticles(player.x, player.y, '#94a3b8', 10, 120);
+                }
+            }
+
+            // Conducción del jugador
+            const usingNitro = keys.nitro && player.nitro > 0 && (keys.up || Math.hypot(player.vx, player.vy) > 50);
+            if (usingNitro) {
+                player.nitro = Math.max(0, player.nitro - 28 * dt);
+                if (Math.random() < 0.7) {
+                    spawnParticles(
+                        player.x - Math.cos(player.angle) * 24,
+                        player.y - Math.sin(player.angle) * 24,
+                        '#38bdf8', 2, 90
+                    );
+                }
+            } else {
+                player.nitro = Math.min(player.maxNitro, player.nitro + stats.nitroRegen * dt);
+            }
+
+            const flatPenalty = player.flatTireTimer > 0 ? 0.58 : 1.0;
+            const currentMaxSpeed = (stats.maxSpeed + (usingNitro ? stats.nitroBoost : 0)) * flatPenalty;
+            const currentAccel = stats.accel * (usingNitro ? 1.45 : 1.0) * flatPenalty;
+
+            const forwardX = Math.cos(player.angle);
+            const forwardY = Math.sin(player.angle);
+
+            if (keys.up) {
+                player.vx += forwardX * currentAccel * dt;
+                player.vy += forwardY * currentAccel * dt;
+            }
+            if (keys.down) {
+                player.vx -= forwardX * currentAccel * 0.75 * dt;
+                player.vy -= forwardY * currentAccel * 0.75 * dt;
+            }
+
+            // Fricción y agarre lateral (derrape)
+            const speed = Math.hypot(player.vx, player.vy);
+            const rightX = -forwardY;
+            const rightY = forwardX;
+            const forwardSpeed = player.vx * forwardX + player.vy * forwardY;
+            const lateralSpeed = player.vx * rightX + player.vy * rightY;
+
+            const grip = player.flatTireTimer > 0 ? 1.8 : 4.8;
+            const newLateral = lateralSpeed * Math.max(0, 1 - grip * dt);
+            const drag = keys.up || keys.down ? 0.65 : 1.8;
+            const newForward = forwardSpeed * Math.max(0, 1 - drag * dt);
+
+            player.vx = forwardX * newForward + rightX * newLateral;
+            player.vy = forwardY * newForward + rightY * newLateral;
+
+            if (Math.hypot(player.vx, player.vy) > currentMaxSpeed) {
+                const ratio = currentMaxSpeed / Math.hypot(player.vx, player.vy);
+                player.vx *= ratio;
+                player.vy *= ratio;
+            }
+
+            // Giro
+            if (speed > 25) {
+                const dir = forwardSpeed >= -5 ? 1 : -1;
+                const turnFactor = Math.min(1, speed / 180) * stats.turnRate * dir;
+                if (keys.left) player.angle -= turnFactor * dt;
+                if (keys.right) player.angle += turnFactor * dt;
+            }
+
+            player.x += player.vx * dt;
+            player.y += player.vy * dt;
+
+            // Marcas de derrape
+            player.isDrifting = Math.abs(lateralSpeed) > 95 && player.z === 0;
+            if (player.isDrifting) {
+                advanceMission('drift', dt);
+                skidMarks.push({
+                    x1: player.x - forwardX * 14 + rightX * 9,
+                    y1: player.y - forwardY * 14 + rightY * 9,
+                    x2: player.x - forwardX * 14 - rightX * 9,
+                    y2: player.y - forwardY * 14 - rightY * 9,
+                    alpha: 0.45
+                });
+                if (skidMarks.length > 260) skidMarks.shift();
+            }
+
+            // Cámara suave
+            camera.x += (player.x - camera.x) * Math.min(1, 10 * dt);
+            camera.y += (player.y - camera.y) * Math.min(1, 10 * dt);
+
+            // Rampas de salto
+            for (let i = ramps.length - 1; i >= 0; i--) {
+                const r = ramps[i];
+                const dist = Math.hypot(player.x - r.x, player.y - r.y);
+                if (dist > 1400) {
+                    ramps.splice(i, 1);
+                    spawnRampAroundPlayer();
+                    continue;
+                }
+                if (dist < 40 && player.z === 0 && speed > 210) {
+                    player.vz = 320;
+                    player.z = 2;
+                    sound.playJump();
+                    advanceMission('jump', 1);
+                    const bonus = addRunCash(150);
+                    showFloatingText(player.x, player.y - 35, `🚀 ¡SALTO ACROBÁTICO! +$${bonus}`, '#38bdf8');
+                }
+            }
+
+            // Bandas de pinchos (3★+)
+            if (wantedLevel >= 3) {
+                spikeSpawnTimer -= dt;
+                if (spikeSpawnTimer <= 0) {
+                    spawnSpikeStripAhead();
+                    spikeSpawnTimer = Math.max(9, 17 - wantedLevel * 1.5);
+                }
+            }
+            for (let i = spikeStrips.length - 1; i >= 0; i--) {
+                const sp = spikeStrips[i];
+                sp.life -= dt;
+                if (sp.life <= 0 || Math.hypot(sp.x - player.x, sp.y - player.y) > 1500) {
+                    spikeStrips.splice(i, 1);
+                    continue;
+                }
+                if (player.z === 0 && player.ghostTimer <= 0 && player.shieldTimer <= 0 && !stats.spikeImmune) {
+                    const dx = player.x - sp.x;
+                    const dy = player.y - sp.y;
+                    const along = Math.abs(dx * Math.cos(sp.angle) + dy * Math.sin(sp.angle));
+                    const perp = Math.abs(-dx * Math.sin(sp.angle) + dy * Math.cos(sp.angle));
+                    if (along < sp.length * 0.5 && perp < 18) {
+                        player.flatTireTimer = 4.0;
+                        sound.playCrash(0.6);
+                        spawnParticles(player.x, player.y, '#ef4444', 12, 140);
+                        showFloatingText(player.x, player.y - 30, '⚠️ ¡RUEDA PINCHADA!', '#ef4444');
+                        spikeStrips.splice(i, 1);
+                    }
+                }
+            }
+
+            // Charcos de aceite
+            for (let i = oilSlicks.length - 1; i >= 0; i--) {
+                oilSlicks[i].life -= dt;
+                if (oilSlicks[i].life <= 0) oilSlicks.splice(i, 1);
+            }
+
+            // Ondas PEM
+            for (let i = empWaves.length - 1; i >= 0; i--) {
+                const w = empWaves[i];
+                w.radius += 650 * dt;
+                w.alpha = 1 - w.radius / w.maxRadius;
+                if (w.radius >= w.maxRadius) empWaves.splice(i, 1);
+            }
+
+            // Helicóptero Policial (4★+)
+            if (wantedLevel >= 4) {
+                if (!helicopter.active) {
+                    helicopter.active = true;
+                    helicopter.x = player.x + 400;
+                    helicopter.y = player.y - 400;
+                    helicopter.spotX = helicopter.x;
+                    helicopter.spotY = helicopter.y;
+                }
+                const targetX = player.ghostTimer > 0 ? helicopter.spotX + Math.cos(survivalTime) * 180 : player.x;
+                const targetY = player.ghostTimer > 0 ? helicopter.spotY + Math.sin(survivalTime) * 180 : player.y;
+                helicopter.spotX += (targetX - helicopter.spotX) * Math.min(1, 1.8 * dt);
+                helicopter.spotY += (targetY - helicopter.spotY) * Math.min(1, 1.8 * dt);
+                helicopter.x += (helicopter.spotX - helicopter.x) * Math.min(1, 3.0 * dt);
+                helicopter.y += (helicopter.spotY - helicopter.y) * Math.min(1, 3.0 * dt);
+
+                helicopter.tracking = player.ghostTimer <= 0 &&
+                    Math.hypot(player.x - helicopter.spotX, player.y - helicopter.spotY) < helicopter.radius;
+            } else {
+                helicopter.active = false;
+                helicopter.tracking = false;
+            }
+
+            // Furgón Blindado
+            vanSpawnTimer -= dt;
+            if (!armoredVan && vanSpawnTimer <= 0) {
+                spawnArmoredVan();
+                vanSpawnTimer = 28;
+            }
+            if (armoredVan) {
+                armoredVan.x += Math.cos(armoredVan.angle) * armoredVan.speed * dt;
+                armoredVan.y += Math.sin(armoredVan.angle) * armoredVan.speed * dt;
+                if (Math.hypot(armoredVan.x - player.x, armoredVan.y - player.y) > 1900) {
+                    armoredVan = null;
+                } else if (player.z < 15 && Math.hypot(armoredVan.x - player.x, armoredVan.y - player.y) < 42) {
+                    const relSpeed = Math.hypot(player.vx, player.vy);
+                    if (usingNitro || player.shieldTimer > 0 || relSpeed > 260) {
+                        armoredVan.hp -= (usingNitro ? 95 : 45) * stats.ramMult;
+                        sound.playCrash(0.9);
+                        screenShake = 10;
+                        spawnParticles(armoredVan.x, armoredVan.y, '#facc15', 14, 200);
+                        // Rebote
+                        const pushAng = Math.atan2(player.y - armoredVan.y, player.x - armoredVan.x);
+                        player.vx = Math.cos(pushAng) * 240;
+                        player.vy = Math.sin(pushAng) * 240;
+
+                        if (armoredVan.hp <= 0) {
+                            const bonus = addRunCash(600);
+                            sound.playRankUp();
+                            spawnParticles(armoredVan.x, armoredVan.y, '#facc15', 35, 320);
+                            for (let k = 0; k < 8; k++) {
+                                spawnPickup(
+                                    armoredVan.x + (Math.random() - 0.5) * 140,
+                                    armoredVan.y + (Math.random() - 0.5) * 140,
+                                    'cash'
+                                );
+                            }
+                            showFloatingText(armoredVan.x, armoredVan.y - 35, `💰 ¡FURGÓN SAQUEADO! +$${bonus}`, '#facc15');
+                            armoredVan = null;
+                        }
+                    }
+                }
+            }
+
+            // Jefe Camión Ariete SWAT (5★)
+            if (wantedLevel >= 5 && !bossTruck && copsWrecked >= bossNextThreshold) {
+                spawnBossTruck();
+            }
+            if (bossTruck) {
+                if (bossTruck.stunTimer > 0) {
+                    bossTruck.stunTimer -= dt;
+                } else if (player.ghostTimer > 0) {
+                    // Si el jugador está invisible, el jefe pierde el rastro y avanza recto
+                    bossTruck.x += Math.cos(bossTruck.angle) * 220 * dt;
+                    bossTruck.y += Math.sin(bossTruck.angle) * 220 * dt;
+                } else {
+                    const toPlayer = Math.atan2(player.y - bossTruck.y, player.x - bossTruck.x);
+                    let diff = toPlayer - bossTruck.angle;
+                    while (diff > Math.PI) diff -= Math.PI * 2;
+                    while (diff < -Math.PI) diff += Math.PI * 2;
+                    bossTruck.angle += Math.sign(diff) * Math.min(Math.abs(diff), 1.7 * dt);
+                    bossTruck.x += Math.cos(bossTruck.angle) * 350 * dt;
+                    bossTruck.y += Math.sin(bossTruck.angle) * 350 * dt;
+                }
+
+                // Aceite daña y frena al jefe
+                oilSlicks.forEach(oil => {
+                    if (bossTruck && Math.hypot(bossTruck.x - oil.x, bossTruck.y - oil.y) < oil.radius + 25) {
+                        bossTruck.hp -= 120 * dt;
+                        bossTruck.angle += 4 * dt;
+                    }
+                });
+
+                if (bossTruck && player.z < 18 && player.ghostTimer <= 0 && Math.hypot(bossTruck.x - player.x, bossTruck.y - player.y) < 48) {
+                    const pushAng = Math.atan2(player.y - bossTruck.y, player.x - bossTruck.x);
+                    if (usingNitro || player.shieldTimer > 0) {
+                        bossTruck.hp -= 180 * stats.ramMult;
+                        sound.playCrash(1.1);
+                        screenShake = 14;
+                        spawnParticles(bossTruck.x, bossTruck.y, '#f97316', 18, 240);
+                    } else if (player.invulnTimer <= 0) {
+                        player.health -= 24 * stats.dmgResist;
+                        player.invulnTimer = 0.75;
+                        sound.playCrash(1.2);
+                        screenShake = 16;
+                    }
+                    player.vx = Math.cos(pushAng) * 340;
+                    player.vy = Math.sin(pushAng) * 340;
+                }
+
+                if (bossTruck) {
+                    const pct = Math.max(0, Math.round((bossTruck.hp / bossTruck.maxHp) * 100));
+                    document.getElementById('bossHpBar').style.width = `${pct}%`;
+                    document.getElementById('bossHpText').textContent = `${pct}%`;
+
+                    if (bossTruck.hp <= 0) {
+                        const reward = addRunCash(2500);
+                        sound.playRankUp();
+                        screenShake = 20;
+                        spawnParticles(bossTruck.x, bossTruck.y, '#ef4444', 45, 360);
+                        showFloatingText(bossTruck.x, bossTruck.y - 40, `🏆 ¡JEFE SWAT DESTRUIDO! +$${reward}`, '#fbbf24');
+                        bossTruck = null;
+                        bossNextThreshold = copsWrecked + 10;
+                        document.getElementById('bossHud').classList.add('hidden');
+                    }
+                }
+            }
+
+            // Generación y actualización de patrullas
+            const maxCops = Math.min(12, 3 + wantedLevel * 2);
+            policeSpawnTimer -= dt;
+            if (policeCars.length < maxCops && policeSpawnTimer <= 0) {
+                spawnPoliceCar();
+                policeSpawnTimer = Math.max(1.2, 3.6 - wantedLevel * 0.45);
+            }
+
+            for (let i = policeCars.length - 1; i >= 0; i--) {
+                const cop = policeCars[i];
+                cop.sirenPhase += dt * 12;
+
+                // Despawn si se queda muy lejos
+                if (Math.hypot(cop.x - player.x, cop.y - player.y) > 1750) {
+                    policeCars.splice(i, 1);
+                    continue;
+                }
+
+                // Comprobar charcos de aceite
+                oilSlicks.forEach(oil => {
+                    if (cop.spinTimer <= 0 && Math.hypot(cop.x - oil.x, cop.y - oil.y) < oil.radius + 12) {
+                        cop.spinTimer = 2.2;
+                        cop.hp -= 55;
+                        spawnParticles(cop.x, cop.y, '#fbbf24', 10, 140);
+                    }
+                });
+
+                if (cop.hp <= 0) {
+                    destroyPoliceCar(cop, i);
+                    continue;
+                }
+
+                if (cop.stunTimer > 0) {
+                    cop.stunTimer -= dt;
+                    cop.vx *= 0.92;
+                    cop.vy *= 0.92;
+                } else if (cop.spinTimer > 0) {
+                    cop.spinTimer -= dt;
+                    cop.angle += 9.5 * dt;
+                    cop.vx *= 0.95;
+                    cop.vy *= 0.95;
+                } else if (player.ghostTimer > 0) {
+                    // MODO FANTASMA: La policía no sabe dónde estás y deambula sin rumbo
+                    cop.angle += Math.sin(survivalTime * 2 + i) * 1.1 * dt;
+                    const wanderSpeed = cop.maxSpeed * 0.55;
+                    cop.vx = Math.cos(cop.angle) * wanderSpeed;
+                    cop.vy = Math.sin(cop.angle) * wanderSpeed;
+                } else {
+                    // Persecución activa hacia el jugador
+                    const targetAng = Math.atan2(player.y - cop.y, player.x - cop.x);
+                    let diff = targetAng - cop.angle;
+                    while (diff > Math.PI) diff -= Math.PI * 2;
+                    while (diff < -Math.PI) diff += Math.PI * 2;
+                    const turn = (cop.isSwat ? 3.2 : 2.6) * dt;
+                    cop.angle += Math.sign(diff) * Math.min(Math.abs(diff), turn);
+
+                    const heliBoost = helicopter.tracking ? 1.16 : 1.0;
+                    const chaseSpeed = cop.maxSpeed * heliBoost;
+                    cop.vx = Math.cos(cop.angle) * chaseSpeed;
+                    cop.vy = Math.sin(cop.angle) * chaseSpeed;
+                }
+
+                cop.x += cop.vx * dt;
+                cop.y += cop.vy * dt;
+
+                // Colisión entre patrullas (cuando giras brusco y chocan entre sí, se rompen)
+                for (let j = i - 1; j >= 0; j--) {
+                    const other = policeCars[j];
+                    if (!other) continue;
+                    const dx = cop.x - other.x;
+                    const dy = cop.y - other.y;
+                    const dist = Math.hypot(dx, dy);
+                    if (dist < 34 && dist > 0.01) {
+                        const nx = dx / dist;
+                        const ny = dy / dist;
+                        const overlap = 34 - dist;
+                        cop.x += nx * overlap * 0.55;
+                        cop.y += ny * overlap * 0.55;
+                        other.x -= nx * overlap * 0.55;
+                        other.y -= ny * overlap * 0.55;
+
+                        const impactSpeed = Math.hypot(cop.vx - other.vx, cop.vy - other.vy);
+                        if (impactSpeed > 130) {
+                            const clashDmg = impactSpeed * 0.42;
+                            cop.hp -= clashDmg;
+                            other.hp -= clashDmg;
+                            sound.playCrash(0.65);
+                            spawnParticles((cop.x + other.x) * 0.5, (cop.y + other.y) * 0.5, '#fbbf24', 10, 180);
+
+                            if (cop.hp <= 0) {
+                                destroyPoliceCar(cop, i);
+                                break;
+                            }
+                            if (other.hp <= 0) {
+                                destroyPoliceCar(other, j);
+                                i--;
+                            }
+                        }
+                    }
+                }
+                if (!policeCars[i]) continue;
+
+                // Colisión Patrulla vs Jugador
+                if (player.z < 14 && player.ghostTimer <= 0) {
+                    const distToPlayer = Math.hypot(cop.x - player.x, cop.y - player.y);
+                    if (distToPlayer < 34) {
+                        const pushAng = Math.atan2(player.y - cop.y, player.x - cop.x);
+                        if (player.shieldTimer > 0 || usingNitro) {
+                            cop.hp -= (player.shieldTimer > 0 ? 999 : 135 * stats.ramMult);
+                            player.vx += Math.cos(pushAng) * 140;
+                            player.vy += Math.sin(pushAng) * 140;
+                            if (cop.hp <= 0) {
+                                destroyPoliceCar(cop, i);
+                                continue;
+                            }
+                        } else {
+                            if (player.invulnTimer <= 0) {
+                                const dmg = (cop.isSwat ? 18 : 12) * stats.dmgResist;
+                                player.health -= dmg;
+                                player.invulnTimer = 0.65;
+                                sound.playCrash(0.9);
+                                screenShake = 11;
+                                spawnParticles(player.x, player.y, '#ef4444', 12, 180);
+                            }
+                            player.vx = Math.cos(pushAng) * 260;
+                            player.vy = Math.sin(pushAng) * 260;
+                            cop.vx = -Math.cos(pushAng) * 200;
+                            cop.vy = -Math.sin(pushAng) * 200;
+                        }
+                    }
+                }
+            }
+
+            // Recogida de objetos y potenciadores
+            for (let i = pickups.length - 1; i >= 0; i--) {
+                const p = pickups[i];
+                p.pulse += dt * 5;
+                const dist = Math.hypot(player.x - p.x, player.y - p.y);
+
+                if (dist > 1500) {
+                    pickups.splice(i, 1);
+                    continue;
+                }
+
+                // Imán de dinero
+                if (p.type === 'cash' && dist < stats.magnetRadius) {
+                    const pullAng = Math.atan2(player.y - p.y, player.x - p.x);
+                    p.x += Math.cos(pullAng) * 340 * dt;
+                    p.y += Math.sin(pullAng) * 340 * dt;
+                }
+
+                if (dist < 32) {
+                    if (p.type === 'cash') {
+                        const amt = addRunCash(65);
+                        sound.playCash();
+                        advanceMission('cash', 1);
+                        showFloatingText(p.x, p.y - 15, `+$${amt}`, '#34d399');
+                    } else if (p.type === 'repair') {
+                        player.health = Math.min(player.maxHealth, player.health + 35);
+                        player.flatTireTimer = 0;
+                        sound.playRankUp();
+                        showFloatingText(p.x, p.y - 15, '🔧 +35 BLINDAJE', '#34d399');
+                    } else if (p.type === 'nitro') {
+                        player.nitro = player.maxNitro;
+                        sound.playCash();
+                        showFloatingText(p.x, p.y - 15, '🔥 NITRO AL 100%', '#38bdf8');
+                    } else if (p.type === 'shield') {
+                        player.shieldTimer = 8.0;
+                        sound.playRankUp();
+                        showFloatingText(p.x, p.y - 15, '🛡️ ESCUDO DE ENERGÍA (8s)', '#60a5fa');
+                    } else if (p.type === 'ghost') {
+                        player.ghostTimer = 8.0;
+                        sound.playRankUp();
+                        showFloatingText(p.x, p.y - 15, '👻 INVISIBILIDAD FANTASMA (8s)', '#c084fc');
+                    } else if (p.type === 'x3') {
+                        player.doubleCashTimer = 10.0;
+                        sound.playRankUp();
+                        showFloatingText(p.x, p.y - 15, '💰 FIEBRE DEL ORO x3 (10s)', '#facc15');
+                    }
+                    pickups.splice(i, 1);
+                    if (pickups.length < 14) {
+                        const a = Math.random() * Math.PI * 2;
+                        const d = 480 + Math.random() * 550;
+                        spawnPickup(player.x + Math.cos(a) * d, player.y + Math.sin(a) * d);
+                    }
+                }
+            }
+
+            // Partículas y textos flotantes
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const pt = particles[i];
+                pt.x += pt.vx * dt;
+                pt.y += pt.vy * dt;
+                pt.life -= dt;
+                if (pt.life <= 0) particles.splice(i, 1);
+            }
+            for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                const ft = floatingTexts[i];
+                ft.y -= 36 * dt;
+                ft.life -= dt;
+                if (ft.life <= 0) floatingTexts.splice(i, 1);
+            }
+
+            updateHUD();
+
+            if (player.health <= 0) {
+                player.health = 0;
+                triggerGameOver();
+            }
+        }
+
+        // ============================================================================
+        // ACTUALIZACIÓN DE HUD
+        // ============================================================================
+        function updateHUD() {
+            document.getElementById('runMoneyDisplay').textContent = `$${Math.floor(runMoney).toLocaleString()}`;
+            document.getElementById('moneyDisplay').textContent = `$${Math.floor(bankMoney).toLocaleString()}`;
+            document.getElementById('timeDisplay').textContent = formatTime(survivalTime);
+
+            const starsStr = '★'.repeat(wantedLevel) + '☆'.repeat(5 - wantedLevel);
+            document.getElementById('starsDisplay').textContent = starsStr;
+
+            const hpPct = Math.max(0, Math.round((player.health / player.maxHealth) * 100));
+            document.getElementById('healthText').textContent = `${hpPct}%`;
+            document.getElementById('healthBar').style.width = `${hpPct}%`;
+
+            const nitroPct = Math.max(0, Math.round((player.nitro / player.maxNitro) * 100));
+            document.getElementById('nitroText').textContent = `${nitroPct}%`;
+            document.getElementById('nitroBar').style.width = `${nitroPct}%`;
+
+            // Rango competitivo en HUD
+            const rIdx = currentRunRankIndex;
+            const curR = RANKS[rIdx];
+            const nextR = RANKS[rIdx + 1];
+            const hudRankName = document.getElementById('hudRankName');
+            hudRankName.textContent = `${curR.icon} ${curR.name}`;
+            hudRankName.style.color = curR.color;
+
+            if (nextR) {
+                const rem = Math.max(0, nextR.minTime - permanentRankTime);
+                const span = nextR.minTime - curR.minTime;
+                const pct = Math.min(100, Math.max(0, ((permanentRankTime - curR.minTime) / span) * 100));
+                document.getElementById('hudRankNext').textContent = `Sig: ${formatTime(rem)}`;
+                document.getElementById('hudRankBar').style.width = `${pct}%`;
+            } else {
+                document.getElementById('hudRankNext').textContent = '¡RANGO MÁXIMO!';
+                document.getElementById('hudRankBar').style.width = '100%';
+            }
+
+            // Cooldowns de gadgets
+            const stats = getPlayerStats();
+            if (stats.oilCooldown > 0) {
+                const pct = Math.round(((stats.oilCooldown - player.oilCooldown) / stats.oilCooldown) * 100);
+                document.getElementById('oilCooldownBar').style.width = `${pct}%`;
+            }
+            if (stats.empCooldown > 0) {
+                const pct = Math.round(((stats.empCooldown - player.empCooldown) / stats.empCooldown) * 100);
+                document.getElementById('empCooldownBar').style.width = `${pct}%`;
+            }
+
+            // Badges de estado activo
+            const badges = [];
+            if (player.flatTireTimer > 0) badges.push(`<span class="px-2 py-0.5 rounded bg-red-600 text-[10px] font-extrabold">⚠️ PINCHAZO (${player.flatTireTimer.toFixed(1)}s)</span>`);
+            if (helicopter.tracking) badges.push(`<span class="px-2 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-extrabold">🚁 FOCO HELICÓPTERO</span>`);
+            if (player.shieldTimer > 0) badges.push(`<span class="px-2 py-0.5 rounded bg-blue-500 text-[10px] font-extrabold">🛡️ ESCUDO (${player.shieldTimer.toFixed(1)}s)</span>`);
+            if (player.ghostTimer > 0) badges.push(`<span class="px-2 py-0.5 rounded bg-purple-600 text-[10px] font-extrabold">👻 INVISIBLE (${player.ghostTimer.toFixed(1)}s)</span>`);
+            if (player.doubleCashTimer > 0) badges.push(`<span class="px-2 py-0.5 rounded bg-yellow-400 text-slate-950 text-[10px] font-extrabold">💰 ORO x3 (${player.doubleCashTimer.toFixed(1)}s)</span>`);
+            document.getElementById('statusBadges').innerHTML = badges.join('');
+        }
+
+        // ============================================================================
+        // RENDERIZADO EN CANVAS
+        // ============================================================================
+        function drawCarBody(x, y, angle, w, h, mainColor, isPolice = false, isSwat = false, scale = 1, alpha = 1) {
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.translate(x, y);
+            ctx.scale(scale, scale);
+
+            // Sombra en el suelo
+            ctx.fillStyle = 'rgba(0,0,0,0.42)';
+            ctx.beginPath();
+            ctx.roundRect(-h * 0.5 - 4, -w * 0.5 + 5, h, w, 6);
+            ctx.fill();
+
+            ctx.rotate(angle);
+
+            // Carrocería
+            ctx.fillStyle = mainColor;
+            ctx.beginPath();
+            ctx.roundRect(-h * 0.5, -w * 0.5, h, w, 6);
+            ctx.fill();
+
+            // Franja blanca si es patrulla normal
+            if (isPolice && !isSwat) {
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(-h * 0.16, -w * 0.5, h * 0.32, w);
+            }
+
+            // Parabrisas y luna trasera
+            ctx.fillStyle = '#0f172a';
+            ctx.beginPath();
+            ctx.roundRect(h * 0.08, -w * 0.38, h * 0.22, w * 0.76, 3);
+            ctx.roundRect(-h * 0.34, -w * 0.36, h * 0.16, w * 0.72, 2);
+            ctx.fill();
+
+            // Faros delanteros
+            ctx.fillStyle = '#fef08a';
+            ctx.fillRect(h * 0.45, -w * 0.4, 3, 5);
+            ctx.fillRect(h * 0.45, w * 0.4 - 5, 3, 5);
+
+            // Sirenas si es policía
+            if (isPolice) {
+                const flash = Math.sin(performance.now() * 0.02) > 0;
+                ctx.fillStyle = flash ? '#ef4444' : '#3b82f6';
+                ctx.fillRect(-3, -w * 0.35, 6, w * 0.35);
+                ctx.fillStyle = flash ? '#3b82f6' : '#ef4444';
+                ctx.fillRect(-3, 0, 6, w * 0.35);
+            }
+
+            ctx.restore();
+        }
+
+        function drawRadar() {
+            const radius = 58;
+            const cx = canvas.width - radius - 18;
+            const cy = canvas.height - radius - 18;
+            const range = 1300;
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.4)';
+            ctx.stroke();
+
+            // Anillo interior
+            ctx.beginPath();
+            ctx.arc(cx, cy, radius * 0.5, 0, Math.PI * 2);
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.15)';
+            ctx.stroke();
+
+            const plotDot = (wx, wy, color, size = 3) => {
+                const dx = ((wx - player.x) / range) * radius;
+                const dy = ((wy - player.y) / range) * radius;
+                const d = Math.hypot(dx, dy);
+                const clamped = d > radius - 5 ? (radius - 5) / d : 1;
+                ctx.fillStyle = color;
+                ctx.beginPath();
+                ctx.arc(cx + dx * clamped, cy + dy * clamped, size, 0, Math.PI * 2);
+                ctx.fill();
+            };
+
+            pickups.forEach(p => plotDot(p.x, p.y, p.type === 'cash' ? '#34d399' : '#38bdf8', 2.2));
+            policeCars.forEach(c => plotDot(c.x, c.y, c.isSwat ? '#f97316' : '#ef4444', 3));
+            if (armoredVan) plotDot(armoredVan.x, armoredVan.y, '#facc15', 4.5);
+            if (bossTruck) plotDot(bossTruck.x, bossTruck.y, '#f43f5e', 5.5);
+
+            // Jugador en el centro
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(cx, cy, 3.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        function render() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            const shakeX = screenShake > 0 ? (Math.random() - 0.5) * screenShake : 0;
+            const shakeY = screenShake > 0 ? (Math.random() - 0.5) * screenShake : 0;
+
+            ctx.save();
+            ctx.translate(canvas.width * 0.5 - camera.x + shakeX, canvas.height * 0.5 - camera.y + shakeY);
+
+            // Asfalto infinito con cuadrícula de pista
+            const gridSize = 160;
+            const startX = Math.floor((camera.x - canvas.width * 0.6) / gridSize) * gridSize;
+            const endX = camera.x + canvas.width * 0.6;
+            const startY = Math.floor((camera.y - canvas.height * 0.6) / gridSize) * gridSize;
+            const endY = camera.y + canvas.height * 0.6;
+
+            ctx.fillStyle = '#181c24';
+            ctx.fillRect(startX - gridSize, startY - gridSize, (endX - startX) + gridSize * 2, (endY - startY) + gridSize * 2);
+
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.045)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            for (let x = startX; x <= endX; x += gridSize) {
+                ctx.moveTo(x, startY);
+                ctx.lineTo(x, endY);
+            }
+            for (let y = startY; y <= endY; y += gridSize) {
+                ctx.moveTo(startX, y);
+                ctx.lineTo(endX, y);
+            }
+            ctx.stroke();
+
+            // Marcas de derrape
+            skidMarks.forEach(m => {
+                ctx.strokeStyle = `rgba(10, 12, 16, ${m.alpha})`;
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.moveTo(m.x1, m.y1);
+                ctx.lineTo(m.x2, m.y2);
+                ctx.stroke();
+            });
+
+            // Charcos de aceite
+            oilSlicks.forEach(oil => {
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+                ctx.beginPath();
+                ctx.arc(oil.x, oil.y, oil.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = 'rgba(251, 191, 36, 0.35)';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            });
+
+            // Bandas de pinchos
+            spikeStrips.forEach(sp => {
+                ctx.save();
+                ctx.translate(sp.x, sp.y);
+                ctx.rotate(sp.angle);
+                ctx.fillStyle = '#334155';
+                ctx.fillRect(-sp.length * 0.5, -6, sp.length, 12);
+                ctx.fillStyle = '#ef4444';
+                for (let sx = -sp.length * 0.45; sx <= sp.length * 0.45; sx += 14) {
+                    ctx.beginPath();
+                    ctx.arc(sx, 0, 3, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.restore();
+            });
+
+            // Rampas de salto
+            ramps.forEach(r => {
+                ctx.save();
+                ctx.translate(r.x, r.y);
+                ctx.rotate(r.angle);
+                const grad = ctx.createLinearGradient(-r.length * 0.5, 0, r.length * 0.5, 0);
+                grad.addColorStop(0, '#334155');
+                grad.addColorStop(1, '#f59e0b');
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.roundRect(-r.length * 0.5, -r.width * 0.5, r.length, r.width, 6);
+                ctx.fill();
+                ctx.fillStyle = '#ffffff';
+                ctx.font = 'bold 16px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('≫≫', 0, 0);
+                ctx.restore();
+            });
+
+            // Pickups y Power-Ups
+            pickups.forEach(p => {
+                const s = 1 + Math.sin(p.pulse) * 0.14;
+                ctx.save();
+                ctx.translate(p.x, p.y);
+                ctx.scale(s, s);
+                const colors = {
+                    cash: '#10b981',
+                    repair: '#34d399',
+                    nitro: '#38bdf8',
+                    shield: '#3b82f6',
+                    ghost: '#a855f7',
+                    x3: '#facc15'
+                };
+                const icons = {
+                    cash: '$',
+                    repair: '🔧',
+                    nitro: '🔥',
+                    shield: '🛡️',
+                    ghost: '👻',
+                    x3: 'x3'
+                };
+                ctx.fillStyle = colors[p.type] || '#10b981';
+                ctx.beginPath();
+                ctx.arc(0, 0, 15, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#0f172a';
+                ctx.font = 'bold 13px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(icons[p.type] || '$', 0, 1);
+                ctx.restore();
+            });
+
+            // Furgón Blindado
+            if (armoredVan) {
+                drawCarBody(armoredVan.x, armoredVan.y, armoredVan.angle, armoredVan.width, armoredVan.height, '#eab308', false, false, 1, 1);
+            }
+
+            // Patrullas de Policía y SWAT
+            policeCars.forEach(cop => {
+                drawCarBody(
+                    cop.x, cop.y, cop.angle, cop.width, cop.height,
+                    cop.isSwat ? '#090d16' : '#1e3a8a',
+                    true, cop.isSwat, 1, 1
+                );
+                if (cop.stunTimer > 0) {
+                    ctx.strokeStyle = '#38bdf8';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.arc(cop.x, cop.y, 26, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
+            });
+
+            // Jefe Camión Ariete SWAT
+            if (bossTruck) {
+                drawCarBody(bossTruck.x, bossTruck.y, bossTruck.angle, bossTruck.width, bossTruck.height, '#111827', true, true, 1.15, 1);
+            }
+
+            // Coche del Jugador (con escala de salto y transparencia fantasma)
+            const jumpScale = 1 + (player.z / 130);
+            const playerAlpha = player.ghostTimer > 0 ? 0.25 : 1.0;
+            drawCarBody(
+                player.x, player.y - player.z * 0.4, player.angle,
+                player.width, player.height,
+                playerUpgrades.color, false, false, jumpScale, playerAlpha
+            );
+
+            // Escudo de energía alrededor del jugador
+            if (player.shieldTimer > 0) {
+                ctx.strokeStyle = 'rgba(96, 165, 250, 0.85)';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(player.x, player.y, 34, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            // Ondas PEM
+            empWaves.forEach(w => {
+                ctx.strokeStyle = `rgba(56, 189, 248, ${w.alpha})`;
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.arc(w.x, w.y, w.radius, 0, Math.PI * 2);
+                ctx.stroke();
+            });
+
+            // Partículas
+            particles.forEach(pt => {
+                ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+                ctx.fillStyle = pt.color;
+                ctx.beginPath();
+                ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+                ctx.fill();
+            });
+            ctx.globalAlpha = 1;
+
+            // Foco y sombra de aspas del Helicóptero Policial
+            if (helicopter.active) {
+                ctx.fillStyle = helicopter.tracking ? 'rgba(254, 240, 138, 0.24)' : 'rgba(255, 255, 255, 0.12)';
+                ctx.beginPath();
+                ctx.arc(helicopter.spotX, helicopter.spotY, helicopter.radius, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.save();
+                ctx.translate(helicopter.x, helicopter.y);
+                ctx.rotate(performance.now() * 0.025);
+                ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
+                ctx.lineWidth = 5;
+                ctx.beginPath();
+                ctx.moveTo(-75, 0);
+                ctx.lineTo(75, 0);
+                ctx.moveTo(0, -75);
+                ctx.lineTo(0, 75);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // Textos flotantes
+            floatingTexts.forEach(ft => {
+                ctx.globalAlpha = Math.min(1, ft.life);
+                ctx.fillStyle = ft.color;
+                ctx.font = 'bold 14px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(ft.text, ft.x, ft.y);
+            });
+            ctx.globalAlpha = 1;
+
+            ctx.restore();
+
+            // Radar táctico en partida
+            if (gameState === 'PLAYING') {
+                drawRadar();
+            }
+        }
+
+        // ============================================================================
+        // INTERFAZ DEL TALLER CLANDESTINO
+        // ============================================================================
+        function renderShop() {
+            updateBankDisplays();
+
+            // Clases de Vehículo
+            const vGrid = document.getElementById('vehicleClassesGrid');
+            vGrid.innerHTML = VEHICLE_CLASSES.map(vc => {
+                const unlocked = playerUpgrades.unlockedClasses.includes(vc.id);
+                const selected = playerUpgrades.vehicleClass === vc.id;
+                let btnHtml = '';
+                if (selected) {
+                    btnHtml = `<button disabled class="w-full py-1.5 rounded-lg bg-emerald-500/20 text-emerald-400 font-bold text-xs">✓ EQUIPADO</button>`;
+                } else if (unlocked) {
+                    btnHtml = `<button onclick="selectVehicleClass('${vc.id}')" class="arcade-btn w-full py-1.5 rounded-lg bg-sky-500 text-slate-950 font-bold text-xs cursor-pointer">SELECCIONAR</button>`;
+                } else {
+                    const canAfford = bankMoney >= vc.cost;
+                    btnHtml = `<button ${canAfford ? '' : 'disabled'} onclick="buyVehicleClass('${vc.id}')" class="arcade-btn w-full py-1.5 rounded-lg ${canAfford ? 'bg-amber-400 text-slate-950 cursor-pointer' : 'bg-slate-800 text-slate-500 cursor-not-allowed'} font-bold text-xs">COMPRAR $${vc.cost.toLocaleString()}</button>`;
+                }
+                return `
+                    <div class="bg-slate-950/70 border ${selected ? 'border-emerald-500/60' : 'border-slate-800'} rounded-2xl p-3 flex flex-col justify-between gap-2">
+                        <div>
+                            <div class="font-bold text-sm text-white">${vc.name}</div>
+                            <p class="text-[11px] text-slate-400 mt-0.5 leading-snug">${vc.desc}</p>
+                        </div>
+                        ${btnHtml}
+                    </div>
+                `;
+            }).join('');
+
+            // Mejoras y Gadgets
+            const uGrid = document.getElementById('upgradesGrid');
+            uGrid.innerHTML = UPGRADE_CATALOG.map(upg => {
+                const lvl = playerUpgrades[upg.id] || 0;
+                const isMax = lvl >= upg.max;
+                const costIndex = upg.costs.length === upg.max ? lvl : lvl - 1;
+                const cost = isMax ? 0 : (upg.costs[costIndex] || 0);
+                const canAfford = !isMax && bankMoney >= cost;
+                const pips = Array.from({ length: upg.max }, (_, idx) =>
+                    `<div class="h-1.5 flex-1 rounded ${idx < lvl ? 'bg-emerald-400' : 'bg-slate-800'}"></div>`
+                ).join('');
+
+                return `
+                    <div class="bg-slate-950/70 border border-slate-800 rounded-2xl p-3 flex flex-col justify-between gap-2">
+                        <div>
+                            <div class="flex justify-between items-center">
+                                <span class="font-bold text-sm text-white">${upg.name}</span>
+                                <span class="text-[11px] font-bold text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded">Nv. ${lvl}/${upg.max}</span>
+                            </div>
+                            <p class="text-[11px] text-slate-400 mt-0.5">${upg.desc}</p>
+                            <div class="flex gap-1 mt-2">${pips}</div>
+                        </div>
+                        <button ${isMax || !canAfford ? 'disabled' : ''} onclick="buyUpgrade('${upg.id}')"
+                            class="arcade-btn w-full py-1.5 rounded-lg font-bold text-xs ${isMax ? 'bg-slate-800 text-emerald-400' : canAfford ? 'bg-emerald-500 text-slate-950 cursor-pointer' : 'bg-slate-800 text-slate-500 cursor-not-allowed'}">
+                            ${isMax ? '✓ NIVEL MÁXIMO' : (lvl === 0 ? `DESBLOQUEAR ($${cost.toLocaleString()})` : `MEJORAR ($${cost.toLocaleString()})`)}
+                        </button>
+                    </div>
+                `;
+            }).join('');
+
+            // Colores
+            const cGrid = document.getElementById('colorsGrid');
+            cGrid.innerHTML = PAINT_COLORS.map(col => {
+                const unlocked = playerUpgrades.unlockedColors.includes(col.hex);
+                const selected = playerUpgrades.color === col.hex;
+                return `
+                    <button onclick="handleColorClick('${col.hex}', ${col.cost})"
+                        class="arcade-btn bg-slate-950/80 border ${selected ? 'border-emerald-400' : 'border-slate-800'} rounded-xl p-2 flex flex-col items-center gap-1 cursor-pointer">
+                        <span class="w-5 h-5 rounded-full border border-white/40" style="background:${col.hex}"></span>
+                        <span class="text-[10px] font-bold text-white truncate w-full text-center">${col.name}</span>
+                        <span class="text-[10px] font-bold ${selected ? 'text-emerald-400' : unlocked ? 'text-sky-400' : 'text-amber-400'}">
+                            ${selected ? 'Activo' : unlocked ? 'Usar' : `$${col.cost}`}
+                        </span>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        window.buyUpgrade = function (id) {
+            const upg = UPGRADE_CATALOG.find(u => u.id === id);
+            const lvl = playerUpgrades[id] || 0;
+            if (!upg || lvl >= upg.max) return;
+            const costIndex = upg.costs.length === upg.max ? lvl : lvl - 1;
+            const cost = upg.costs[costIndex];
+            if (cost === undefined || bankMoney < cost) return;
+            bankMoney -= cost;
+            playerUpgrades[id] = lvl + 1;
+            sound.init();
+            sound.playRankUp();
+            saveProgress();
+            renderShop();
+        };
+
+        window.buyVehicleClass = function (id) {
+            const vc = VEHICLE_CLASSES.find(c => c.id === id);
+            if (!vc || bankMoney < vc.cost) return;
+            bankMoney -= vc.cost;
+            playerUpgrades.unlockedClasses.push(id);
+            playerUpgrades.vehicleClass = id;
+            sound.init();
+            sound.playRankUp();
+            saveProgress();
+            renderShop();
+        };
+
+        window.selectVehicleClass = function (id) {
+            playerUpgrades.vehicleClass = id;
+            sound.init();
+            sound.playCash();
+            saveProgress();
+            renderShop();
+        };
+
+        window.handleColorClick = function (hex, cost) {
+            sound.init();
+            if (playerUpgrades.unlockedColors.includes(hex)) {
+                playerUpgrades.color = hex;
+                sound.playCash();
+            } else if (bankMoney >= cost) {
+                bankMoney -= cost;
+                playerUpgrades.unlockedColors.push(hex);
+                playerUpgrades.color = hex;
+                sound.playRankUp();
+            }
+            saveProgress();
+            renderShop();
+        };
+
+        // Botones de navegación entre pantallas
+        let previousScreen = 'startScreen';
+        function openShop(fromScreenId) {
+            previousScreen = fromScreenId;
+            document.getElementById(fromScreenId).classList.add('hidden');
+            document.getElementById('shopScreen').classList.remove('hidden');
+            renderShop();
+        }
+
+        document.getElementById('startBtn').addEventListener('click', startGame);
+        document.getElementById('restartBtn').addEventListener('click', startGame);
+        document.getElementById('playFromShopBtn').addEventListener('click', startGame);
+        document.getElementById('openShopStartBtn').addEventListener('click', () => openShop('startScreen'));
+        document.getElementById('openShopOverBtn').addEventListener('click', () => openShop('gameOverScreen'));
+        document.getElementById('closeShopBtn').addEventListener('click', () => {
+            document.getElementById('shopScreen').classList.add('hidden');
+            document.getElementById(previousScreen).classList.remove('hidden');
+            updateBankDisplays();
+        });
+
+        document.getElementById('resetSaveBtn').addEventListener('click', () => {
+            bankMoney = 0;
+            highScore = 0;
+            bestSurvivalTime = 0;
+            permanentRankIndex = 0;
+            permanentRankTime = 0;
+            totalWreckedCareer = 0;
+            playerUpgrades = { ...defaultUpgrades, unlockedClasses: ['sport'], unlockedColors: ['#ef4444'] };
+            saveProgress();
+            renderShop();
+        });
+
+        // Guardado al cerrar pestaña
+        window.addEventListener('beforeunload', () => {
+            if (gameState === 'PLAYING') {
+                bankMoney += runMoney;
+                runMoney = 0;
+            }
+            saveProgress();
+        });
+
+        // ============================================================================
+        // BUCLE DE ANIMACIÓN PRINCIPAL
+        // ============================================================================
+        let lastTime = 0;
+        function gameLoop(timestamp) {
+            const dt = Math.min(0.05, (timestamp - lastTime) / 1000);
+            lastTime = timestamp;
+
+            update(dt);
+            render();
+            requestAnimationFrame(gameLoop);
+        }
+
+        window.onload = function () {
+            updateBankDisplays();
+            lastTime = performance.now();
+            requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>
